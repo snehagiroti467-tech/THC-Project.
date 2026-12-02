@@ -6,7 +6,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class ThcApplicationTest {
+class ThcApplicationTest extends AbstractMongoIntegrationTest {
     @Test
     void contextLoads() {
     }

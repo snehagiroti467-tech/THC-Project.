@@ -259,10 +259,13 @@ erDiagram
     }
 ```
 
-### 3.1 3NF Normalization Notes
-- **1NF (Atomic Values & No Repeating Groups)**: Doctor availability slots are decomposed into `doctor_availability_slots`, and prescription medications are decomposed into `prescription_medications` instead of comma-separated or JSON arrays.
-- **2NF (No Partial Dependencies)**: Every table uses a single-column surrogate primary key (`id`), eliminating partial dependencies on composite keys; unique business identifiers (`email`, `medical_license_id`, `invoice_number`, `room_token`, `prescription_number`) are enforced via `UNIQUE` constraints.
-- **3NF (No Transitive Dependencies)**: User identity/contact fields (`email`, `full_name`, `phone`) live exclusively in `users`; clinical fields live in `patients` / `doctors`; invoice amounts (`base_fee`, `tax_amount`, `service_charge`, `total_amount`) capture point-in-time historical billing snapshots independent of later `fee_policies` updates.
+### 3.1 3NF Normalization & MongoDB Atlas Mapping Notes
+- **3NF Relational Reference (`database/schema.sql`)**:
+  - **1NF (Atomic Values & No Repeating Groups)**: Doctor availability slots are decomposed into `doctor_availability_slots`, and prescription medications are decomposed into `prescription_medications`.
+  - **2NF (No Partial Dependencies)**: Every table uses a single-column surrogate primary key (`id`), with `UNIQUE` business identifiers (`email`, `medical_license_id`, `invoice_number`, `room_token`, `prescription_number`).
+  - **3NF (No Transitive Dependencies)**: User identity fields live in `users`; clinical fields live in `patients` / `doctors`; invoice amounts (`base_fee`, `tax_amount`, `service_charge`, `total_amount`) preserve point-in-time historical snapshots.
+- **MongoDB Atlas Document Collections (Active Runtime Persistence)**:
+  - The Spring Data MongoDB runtime maps these entities into collections (`users`, `doctors`, `doctor_availability_slots`, `patients`, `fee_policies`, `appointments`, `consultations`, `prescriptions`, `messages`, `message_attachments`, `payments`, `audit_logs`) with auto-created unique/compound indexes and atomic `findAndModify` slot locking.
 
 ---
 
