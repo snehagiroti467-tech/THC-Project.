@@ -7,8 +7,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 public record DoctorDto(
-        Long id,
-        Long userId,
+        String id,
+        String userId,
         String fullName,
         String email,
         String phone,
@@ -24,10 +24,10 @@ public record DoctorDto(
     public static DoctorDto from(Doctor doctor) {
         return new DoctorDto(
                 doctor.getId(),
-                doctor.getUser().getId(),
-                doctor.getUser().getFullName(),
-                doctor.getUser().getEmail(),
-                doctor.getUser().getPhone(),
+                doctor.getUserId(),
+                doctor.getFullName(),
+                doctor.getEmail(),
+                doctor.getPhone(),
                 doctor.getSpecialization(),
                 doctor.getMedicalLicenseId(),
                 doctor.getConsultationFee(),

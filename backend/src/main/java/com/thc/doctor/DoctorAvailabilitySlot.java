@@ -1,55 +1,41 @@
 package com.thc.doctor;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-@Entity
-@Table(
-        name = "doctor_availability_slots",
-        uniqueConstraints = @UniqueConstraint(name = "uq_doctor_slot", columnNames = {"doctor_id", "slot_date", "start_time", "end_time"})
+@Document(collection = "doctor_availability_slots")
+@CompoundIndex(
+        name = "uq_doctor_slot",
+        def = "{'doctorId': 1, 'slotDate': 1, 'startTime': 1, 'endTime': 1}",
+        unique = true
 )
 public class DoctorAvailabilitySlot {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "doctor_id", nullable = false)
-    private Doctor doctor;
-
-    @Column(name = "slot_date", nullable = false)
+    private String doctorId;
     private LocalDate slotDate;
-
-    @Column(name = "start_time", nullable = false)
     private LocalTime startTime;
-
-    @Column(name = "end_time", nullable = false)
     private LocalTime endTime;
-
-    @Column(name = "is_available", nullable = false)
     private boolean available = true;
+    private Instant createdAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @PrePersist
-    void onCreate() {
-        this.createdAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public Doctor getDoctor() {
-        return doctor;
+    public String getDoctorId() {
+        return doctorId;
     }
 
-    public void setDoctor(Doctor doctor) {
-        this.doctor = doctor;
+    public void setDoctorId(String doctorId) {
+        this.doctorId = doctorId;
     }
 
     public LocalDate getSlotDate() {

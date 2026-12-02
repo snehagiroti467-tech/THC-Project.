@@ -22,7 +22,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -55,7 +54,6 @@ public class AuthService {
         this.auditService = auditService;
     }
 
-    @Transactional
     public AuthResponse register(RegisterRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
@@ -79,11 +77,18 @@ public class AuthService {
 
         if (request.role() == Role.PATIENT) {
             Patient patient = new Patient();
-            patient.setUser(savedUser);
+            patient.setUserId(savedUser.getId());
+            patient.setFullName(savedUser.getFullName());
+            patient.setEmail(savedUser.getEmail());
+            patient.setPhone(savedUser.getPhone());
             patientRepository.save(patient);
         } else if (request.role() == Role.DOCTOR) {
             Doctor doctor = new Doctor();
-            doctor.setUser(savedUser);
+            doctor.setUserId(savedUser.getId());
+            doctor.setFullName(savedUser.getFullName());
+            doctor.setEmail(savedUser.getEmail());
+            doctor.setPhone(savedUser.getPhone());
+            doctor.setUserActive(true);
             doctor.setSpecialization(
                     request.specialization() != null && !request.specialization().isBlank()
                             ? request.specialization().trim()
@@ -107,14 +112,13 @@ public class AuthService {
         }
 
         auditService.record(savedUser.getId(), savedUser.getEmail(), "USER_REGISTERED", "USER",
-                String.valueOf(savedUser.getId()), "Registered with role " + savedUser.getRole());
+                savedUser.getId(), "Registered with role " + savedUser.getRole());
 
         CustomUserDetails details = new CustomUserDetails(savedUser);
         String token = jwtService.generateToken(details);
         return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), toUserSummary(savedUser));
     }
 
-    @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         Authentication auth = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.email().trim().toLowerCase(), request.password())
@@ -126,16 +130,15 @@ public class AuthService {
         return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), toUserSummary(user));
     }
 
-    @Transactional(readOnly = true)
-    public UserSummaryDto getCurrentUser(Long userId) {
+    public UserSummaryDto getCurrentUser(String userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return toUserSummary(user);
     }
 
     public UserSummaryDto toUserSummary(User user) {
-        Long patientId = null;
-        Long doctorId = null;
+        String patientId = null;
+        String doctorId = null;
         if (user.getRole() == Role.PATIENT) {
             patientId = patientRepository.findByUserId(user.getId()).map(Patient::getId).orElse(null);
         } else if (user.getRole() == Role.DOCTOR) {

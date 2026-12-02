@@ -41,14 +41,14 @@ public class DoctorController {
 
     @GetMapping("/{doctorId}")
     @Operation(summary = "Get public doctor profile by ID")
-    public ResponseEntity<DoctorDto> getDoctor(@PathVariable Long doctorId) {
+    public ResponseEntity<DoctorDto> getDoctor(@PathVariable String doctorId) {
         return ResponseEntity.ok(doctorService.getDoctorById(doctorId));
     }
 
     @GetMapping("/{doctorId}/slots")
     @Operation(summary = "Get future available slots for a doctor")
     public ResponseEntity<List<SlotDto>> getDoctorSlots(
-            @PathVariable Long doctorId,
+            @PathVariable String doctorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate) {
         return ResponseEntity.ok(doctorService.getAvailableSlots(doctorId, fromDate));
     }
@@ -85,7 +85,7 @@ public class DoctorController {
     @DeleteMapping("/me/slots/{slotId}")
     @PreAuthorize("hasRole('DOCTOR')")
     @Operation(summary = "Delete an unbooked availability slot")
-    public ResponseEntity<Void> deleteSlot(@PathVariable Long slotId) {
+    public ResponseEntity<Void> deleteSlot(@PathVariable String slotId) {
         doctorService.deleteSlot(SecurityUtils.currentUser().getUserId(), slotId);
         return ResponseEntity.noContent().build();
     }

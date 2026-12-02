@@ -1,19 +1,22 @@
 package com.thc.messaging;
 
+import com.mongodb.client.result.UpdateResult;
 import com.thc.consultation.Consultation;
 import com.thc.consultation.ConsultationRepository;
 import com.thc.consultation.ConsultationService;
 import com.thc.exception.BadRequestException;
-import com.thc.exception.ForbiddenException;
 import com.thc.exception.ResourceNotFoundException;
 import com.thc.messaging.dto.MessageDto;
 import com.thc.security.CustomUserDetails;
 import com.thc.security.Role;
 import com.thc.user.User;
 import com.thc.user.UserRepository;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
@@ -28,6 +31,7 @@ public class MessageService {
     private final ConsultationService consultationService;
     private final UserRepository userRepository;
     private final AttachmentStorageService attachmentStorageService;
+    private final MongoTemplate mongoTemplate;
     private final SimpMessagingTemplate messagingTemplate;
 
     public MessageService(
@@ -36,17 +40,18 @@ public class MessageService {
             ConsultationService consultationService,
             UserRepository userRepository,
             AttachmentStorageService attachmentStorageService,
+            MongoTemplate mongoTemplate,
             SimpMessagingTemplate messagingTemplate) {
         this.messageRepository = messageRepository;
         this.consultationRepository = consultationRepository;
         this.consultationService = consultationService;
         this.userRepository = userRepository;
         this.attachmentStorageService = attachmentStorageService;
+        this.mongoTemplate = mongoTemplate;
         this.messagingTemplate = messagingTemplate;
     }
 
-    @Transactional(readOnly = true)
-    public List<MessageDto> getThread(Long consultationId, CustomUserDetails caller) {
+    public List<MessageDto> getThread(String consultationId, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findById(consultationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
         consultationService.assertParticipantOrAdmin(consultation, caller);
@@ -56,8 +61,7 @@ public class MessageService {
                 .toList();
     }
 
-    @Transactional
-    public MessageDto sendMessage(Long consultationId, String body, MultipartFile file, CustomUserDetails caller) {
+    public MessageDto sendMessage(String consultationId, String body, MultipartFile file, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findById(consultationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
         consultationService.assertParticipantOrAdmin(consultation, caller);
@@ -69,22 +73,24 @@ public class MessageService {
 
         User sender = userRepository.findById(caller.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Sender user not found"));
-        User patientUser = consultation.getAppointment().getPatient().getUser();
-        User doctorUser = consultation.getAppointment().getDoctor().getUser();
-        User receiver = sender.getId().equals(patientUser.getId()) ? doctorUser : patientUser;
+        String receiverUserId = sender.getId().equals(consultation.getPatientUserId())
+                ? consultation.getDoctorUserId()
+                : consultation.getPatientUserId();
 
         Message msg = new Message();
-        msg.setConsultation(consultation);
-        msg.setSender(sender);
-        msg.setReceiver(receiver);
+        msg.setConsultationId(consultation.getId());
+        msg.setSenderUserId(sender.getId());
+        msg.setSenderName(sender.getFullName());
+        msg.setSenderRole(sender.getRole());
+        msg.setReceiverUserId(receiverUserId);
         msg.setBody(body != null && !body.isBlank() ? body.trim() : "[Attachment]");
 
         if (hasFile) {
-            AttachmentStorageService.StoredAttachment stored = attachmentStorageService.store(file);
-            msg.setAttachmentName(stored.originalName());
-            msg.setAttachmentMimeType(stored.mimeType());
-            msg.setAttachmentSize(stored.size());
-            msg.setAttachmentStorageKey(stored.storageKey());
+            MessageAttachment stored = attachmentStorageService.store(consultation.getId(), file);
+            msg.setAttachmentId(stored.getId());
+            msg.setAttachmentName(stored.getFilename());
+            msg.setAttachmentMimeType(stored.getMimeType());
+            msg.setAttachmentSize(stored.getSize());
         }
 
         Message saved = messageRepository.save(msg);
@@ -93,13 +99,23 @@ public class MessageService {
         return dto;
     }
 
-    @Transactional
-    public int markRead(Long consultationId, CustomUserDetails caller) {
+    public int markRead(String consultationId, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findById(consultationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
         consultationService.assertParticipantOrAdmin(consultation, caller);
         Instant now = Instant.now();
-        int updated = messageRepository.markUnreadAsRead(consultationId, caller.getUserId(), now);
+
+        Query unreadQuery = new Query(new Criteria().andOperator(
+                Criteria.where("consultationId").is(consultationId),
+                Criteria.where("receiverUserId").is(caller.getUserId()),
+                Criteria.where("read").is(false)
+        ));
+        UpdateResult result = mongoTemplate.updateMulti(
+                unreadQuery,
+                new Update().set("read", true).set("readAt", now),
+                Message.class
+        );
+        int updated = (int) result.getModifiedCount();
         if (updated > 0) {
             messagingTemplate.convertAndSend("/topic/chat/" + consultationId, Map.of(
                     "event", "READ_RECEIPT",
@@ -111,18 +127,19 @@ public class MessageService {
         return updated;
     }
 
-    @Transactional(readOnly = true)
-    public AttachmentDownload downloadAttachment(Long messageId, CustomUserDetails caller) {
+    public AttachmentDownload downloadAttachment(String messageId, CustomUserDetails caller) {
         Message msg = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        Consultation consultation = consultationRepository.findById(msg.getConsultationId())
+                .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
         if (caller.getRole() != Role.ADMIN) {
-            consultationService.assertParticipantOrAdmin(msg.getConsultation(), caller);
+            consultationService.assertParticipantOrAdmin(consultation, caller);
         }
-        if (msg.getAttachmentStorageKey() == null) {
+        if (msg.getAttachmentId() == null) {
             throw new ResourceNotFoundException("This message has no attachment");
         }
-        byte[] content = attachmentStorageService.load(msg.getAttachmentStorageKey());
-        return new AttachmentDownload(msg.getAttachmentName(), msg.getAttachmentMimeType(), content);
+        MessageAttachment attachment = attachmentStorageService.load(msg.getAttachmentId());
+        return new AttachmentDownload(attachment.getFilename(), attachment.getMimeType(), attachment.getData());
     }
 
     public record AttachmentDownload(String filename, String mimeType, byte[] data) {

@@ -8,39 +8,50 @@ import com.thc.patient.dto.PatientDto;
 import com.thc.patient.dto.PatientProfileUpdateRequest;
 import com.thc.security.CustomUserDetails;
 import com.thc.security.Role;
+import com.thc.user.User;
+import com.thc.user.UserRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 @Service
 public class PatientService {
 
     private final PatientRepository patientRepository;
+    private final UserRepository userRepository;
     private final AppointmentRepository appointmentRepository;
     private final AuditService auditService;
 
     public PatientService(
             PatientRepository patientRepository,
+            UserRepository userRepository,
             AppointmentRepository appointmentRepository,
             AuditService auditService) {
         this.patientRepository = patientRepository;
+        this.userRepository = userRepository;
         this.appointmentRepository = appointmentRepository;
         this.auditService = auditService;
     }
 
-    @Transactional(readOnly = true)
-    public PatientDto getMyProfile(Long userId) {
+    public PatientDto getMyProfile(String userId) {
         Patient patient = patientRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Patient profile not found"));
         return PatientDto.from(patient);
     }
 
-    @Transactional
-    public PatientDto updateMyProfile(Long userId, PatientProfileUpdateRequest req) {
+    public PatientDto updateMyProfile(String userId, PatientProfileUpdateRequest req) {
         Patient patient = patientRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Patient profile not found"));
 
-        patient.getUser().setFullName(req.fullName().trim());
-        patient.getUser().setPhone(req.phone() == null ? null : req.phone().trim());
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
+        user.setFullName(req.fullName().trim());
+        user.setPhone(req.phone() == null ? null : req.phone().trim());
+        user.setUpdatedAt(Instant.now());
+        userRepository.save(user);
+
+        patient.setFullName(user.getFullName());
+        patient.setPhone(user.getPhone());
         patient.setDateOfBirth(req.dateOfBirth());
         patient.setGender(req.gender());
         patient.setBloodGroup(req.bloodGroup());
@@ -50,15 +61,15 @@ public class PatientService {
         patient.setEmergencyContactName(req.emergencyContactName());
         patient.setEmergencyContactPhone(req.emergencyContactPhone());
         patient.setEmergencyContactRelation(req.emergencyContactRelation());
+        patient.setUpdatedAt(Instant.now());
 
         Patient saved = patientRepository.save(patient);
-        auditService.record(userId, saved.getUser().getEmail(), "PATIENT_PROFILE_UPDATED", "PATIENT",
-                String.valueOf(saved.getId()), "Updated health demographics & emergency contact");
+        auditService.record(userId, saved.getEmail(), "PATIENT_PROFILE_UPDATED", "PATIENT",
+                saved.getId(), "Updated health demographics & emergency contact");
         return PatientDto.from(saved);
     }
 
-    @Transactional(readOnly = true)
-    public PatientDto getPatientProfileForAuthorizedUser(Long patientId, CustomUserDetails caller) {
+    public PatientDto getPatientProfileForAuthorizedUser(String patientId, CustomUserDetails caller) {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException("Patient not found"));
         if (caller.getRole() == Role.ADMIN) {
@@ -68,7 +79,7 @@ public class PatientService {
                 && appointmentRepository.existsByDoctorUserIdAndPatientId(caller.getUserId(), patientId)) {
             return PatientDto.from(patient);
         }
-        if (patient.getUser().getId().equals(caller.getUserId())) {
+        if (patient.getUserId().equals(caller.getUserId())) {
             return PatientDto.from(patient);
         }
         throw new ForbiddenException("Access denied to patient medical profile");

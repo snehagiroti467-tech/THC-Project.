@@ -41,14 +41,14 @@ public class AppointmentController {
 
     @GetMapping("/{appointmentId}")
     @Operation(summary = "Get appointment details by ID")
-    public ResponseEntity<AppointmentDto> getById(@PathVariable Long appointmentId) {
+    public ResponseEntity<AppointmentDto> getById(@PathVariable String appointmentId) {
         return ResponseEntity.ok(appointmentService.getByIdAuthorized(appointmentId, SecurityUtils.currentUser()));
     }
 
     @PostMapping("/{appointmentId}/cancel")
     @Operation(summary = "Cancel an appointment, release future slot, and refund if paid (FR-3.3)")
     public ResponseEntity<AppointmentDto> cancel(
-            @PathVariable Long appointmentId,
+            @PathVariable String appointmentId,
             @RequestBody(required = false) CancelAppointmentRequest request) {
         String reason = request != null ? request.reason() : null;
         return ResponseEntity.ok(appointmentService.cancelAppointment(appointmentId, reason, SecurityUtils.currentUser()));

@@ -1,58 +1,120 @@
 package com.thc.consultation;
 
-import com.thc.appointment.Appointment;
-import jakarta.persistence.*;
-import java.time.Instant;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
 
-@Entity
-@Table(name = "consultations")
+import java.time.Instant;
+import java.time.LocalDateTime;
+
+@Document(collection = "consultations")
 public class Consultation {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @OneToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "appointment_id", nullable = false, unique = true)
-    private Appointment appointment;
+    @Indexed(unique = true)
+    private String appointmentId;
+    private String appointmentCode;
 
-    @Column(name = "room_token", nullable = false, unique = true, length = 64)
+    private String patientId;
+    @Indexed
+    private String patientUserId;
+    private String patientName;
+
+    private String doctorId;
+    @Indexed
+    private String doctorUserId;
+    private String doctorName;
+    private String doctorSpecialization;
+
+    @Indexed(unique = true)
     private String roomToken;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
     private ConsultationStatus status = ConsultationStatus.SCHEDULED;
-
-    @Column(name = "started_at")
+    private LocalDateTime scheduledStart;
+    private LocalDateTime scheduledEnd;
+    private String reasonForVisit;
     private Instant startedAt;
-
-    @Column(name = "ended_at")
     private Instant endedAt;
-
-    @Column(name = "duration_seconds", nullable = false)
     private long durationSeconds = 0;
-
-    @Column(name = "clinical_notes", columnDefinition = "TEXT")
     private String clinicalNotes;
+    private Instant createdAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @PrePersist
-    void onCreate() {
-        this.createdAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public Appointment getAppointment() {
-        return appointment;
+    public String getAppointmentId() {
+        return appointmentId;
     }
 
-    public void setAppointment(Appointment appointment) {
-        this.appointment = appointment;
+    public void setAppointmentId(String appointmentId) {
+        this.appointmentId = appointmentId;
+    }
+
+    public String getAppointmentCode() {
+        return appointmentCode;
+    }
+
+    public void setAppointmentCode(String appointmentCode) {
+        this.appointmentCode = appointmentCode;
+    }
+
+    public String getPatientId() {
+        return patientId;
+    }
+
+    public void setPatientId(String patientId) {
+        this.patientId = patientId;
+    }
+
+    public String getPatientUserId() {
+        return patientUserId;
+    }
+
+    public void setPatientUserId(String patientUserId) {
+        this.patientUserId = patientUserId;
+    }
+
+    public String getPatientName() {
+        return patientName;
+    }
+
+    public void setPatientName(String patientName) {
+        this.patientName = patientName;
+    }
+
+    public String getDoctorId() {
+        return doctorId;
+    }
+
+    public void setDoctorId(String doctorId) {
+        this.doctorId = doctorId;
+    }
+
+    public String getDoctorUserId() {
+        return doctorUserId;
+    }
+
+    public void setDoctorUserId(String doctorUserId) {
+        this.doctorUserId = doctorUserId;
+    }
+
+    public String getDoctorName() {
+        return doctorName;
+    }
+
+    public void setDoctorName(String doctorName) {
+        this.doctorName = doctorName;
+    }
+
+    public String getDoctorSpecialization() {
+        return doctorSpecialization;
+    }
+
+    public void setDoctorSpecialization(String doctorSpecialization) {
+        this.doctorSpecialization = doctorSpecialization;
     }
 
     public String getRoomToken() {
@@ -69,6 +131,30 @@ public class Consultation {
 
     public void setStatus(ConsultationStatus status) {
         this.status = status;
+    }
+
+    public LocalDateTime getScheduledStart() {
+        return scheduledStart;
+    }
+
+    public void setScheduledStart(LocalDateTime scheduledStart) {
+        this.scheduledStart = scheduledStart;
+    }
+
+    public LocalDateTime getScheduledEnd() {
+        return scheduledEnd;
+    }
+
+    public void setScheduledEnd(LocalDateTime scheduledEnd) {
+        this.scheduledEnd = scheduledEnd;
+    }
+
+    public String getReasonForVisit() {
+        return reasonForVisit;
+    }
+
+    public void setReasonForVisit(String reasonForVisit) {
+        this.reasonForVisit = reasonForVisit;
     }
 
     public Instant getStartedAt() {

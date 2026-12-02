@@ -1,8 +1,8 @@
 package com.thc.appointment;
 
+import com.thc.audit.AuditService;
 import com.thc.appointment.dto.AppointmentDto;
 import com.thc.appointment.dto.CreateAppointmentRequest;
-import com.thc.audit.AuditService;
 import com.thc.billing.BillingService;
 import com.thc.billing.Payment;
 import com.thc.billing.PaymentRepository;
@@ -23,8 +23,12 @@ import com.thc.patient.Patient;
 import com.thc.patient.PatientRepository;
 import com.thc.security.CustomUserDetails;
 import com.thc.security.Role;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -41,6 +45,7 @@ public class AppointmentService {
     private final ConsultationRepository consultationRepository;
     private final PaymentRepository paymentRepository;
     private final BillingService billingService;
+    private final MongoTemplate mongoTemplate;
     private final AuditService auditService;
 
     public AppointmentService(
@@ -51,6 +56,7 @@ public class AppointmentService {
             ConsultationRepository consultationRepository,
             PaymentRepository paymentRepository,
             BillingService billingService,
+            MongoTemplate mongoTemplate,
             AuditService auditService) {
         this.appointmentRepository = appointmentRepository;
         this.doctorRepository = doctorRepository;
@@ -59,38 +65,52 @@ public class AppointmentService {
         this.consultationRepository = consultationRepository;
         this.paymentRepository = paymentRepository;
         this.billingService = billingService;
+        this.mongoTemplate = mongoTemplate;
         this.auditService = auditService;
     }
 
-    @Transactional
     public AppointmentDto bookAppointment(CreateAppointmentRequest req, CustomUserDetails caller) {
         Patient patient = patientRepository.findByUserId(caller.getUserId())
                 .orElseThrow(() -> new ForbiddenException("Only registered patients can book appointments"));
 
         Doctor doctor = doctorRepository.findById(req.doctorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor not found"));
-        if (!doctor.getUser().isActive() || doctor.getVerificationStatus() == VerificationStatus.SUSPENDED) {
+        if (!doctor.isUserActive() || doctor.getVerificationStatus() == VerificationStatus.SUSPENDED) {
             throw new BadRequestException("Selected doctor is currently unavailable for booking");
         }
         if (doctor.getVerificationStatus() != VerificationStatus.VERIFIED) {
             throw new BadRequestException("Selected doctor is pending verification");
         }
 
-        DoctorAvailabilitySlot lockedSlot = null;
+        DoctorAvailabilitySlot claimedSlot = null;
         LocalDateTime start;
         LocalDateTime end;
 
-        if (req.slotId() != null) {
-            lockedSlot = slotRepository.findByIdForUpdate(req.slotId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Time slot not found"));
-            if (!lockedSlot.getDoctor().getId().equals(doctor.getId())) {
-                throw new BadRequestException("Selected time slot does not belong to the chosen doctor");
-            }
-            if (!lockedSlot.isAvailable()) {
+        if (req.slotId() != null && !req.slotId().isBlank()) {
+            // Atomic find-and-modify prevents concurrent double-booking of the same slot
+            Query claimQuery = new Query(new Criteria().andOperator(
+                    Criteria.where("_id").is(req.slotId()),
+                    Criteria.where("doctorId").is(doctor.getId()),
+                    Criteria.where("available").is(true)
+            ));
+            claimedSlot = mongoTemplate.findAndModify(
+                    claimQuery,
+                    new Update().set("available", false),
+                    FindAndModifyOptions.options().returnNew(true),
+                    DoctorAvailabilitySlot.class
+            );
+            if (claimedSlot == null) {
+                DoctorAvailabilitySlot existing = slotRepository.findById(req.slotId()).orElse(null);
+                if (existing == null) {
+                    throw new ResourceNotFoundException("Time slot not found");
+                }
+                if (!existing.getDoctorId().equals(doctor.getId())) {
+                    throw new BadRequestException("Selected time slot does not belong to the chosen doctor");
+                }
                 throw new ConflictException("Selected time slot has already been booked");
             }
-            start = LocalDateTime.of(lockedSlot.getSlotDate(), lockedSlot.getStartTime());
-            end = LocalDateTime.of(lockedSlot.getSlotDate(), lockedSlot.getEndTime());
+            start = LocalDateTime.of(claimedSlot.getSlotDate(), claimedSlot.getStartTime());
+            end = LocalDateTime.of(claimedSlot.getSlotDate(), claimedSlot.getEndTime());
         } else {
             if (req.scheduledStart() == null || req.scheduledEnd() == null) {
                 throw new BadRequestException("Either slotId or scheduledStart/scheduledEnd must be provided");
@@ -99,29 +119,39 @@ public class AppointmentService {
             end = req.scheduledEnd();
         }
 
-        if (!start.isAfter(LocalDateTime.now())) {
-            throw new BadRequestException("Appointments must be scheduled for a future date and time");
-        }
-        if (!end.isAfter(start)) {
-            throw new BadRequestException("Appointment end time must be after start time");
-        }
-        if (appointmentRepository.existsActiveDoctorConflict(doctor.getId(), start, end)) {
-            throw new ConflictException("Doctor already has a booking overlapping this time window");
-        }
-        if (appointmentRepository.existsActivePatientConflict(patient.getId(), start, end)) {
-            throw new ConflictException("You already have another appointment scheduled during this time window");
-        }
-
-        if (lockedSlot != null) {
-            lockedSlot.setAvailable(false);
-            slotRepository.save(lockedSlot);
+        try {
+            if (!start.isAfter(LocalDateTime.now())) {
+                throw new BadRequestException("Appointments must be scheduled for a future date and time");
+            }
+            if (!end.isAfter(start)) {
+                throw new BadRequestException("Appointment end time must be after start time");
+            }
+            if (hasActiveOverlap("doctorId", doctor.getId(), start, end)) {
+                throw new ConflictException("Doctor already has a booking overlapping this time window");
+            }
+            if (hasActiveOverlap("patientId", patient.getId(), start, end)) {
+                throw new ConflictException("You already have another appointment scheduled during this time window");
+            }
+        } catch (RuntimeException ex) {
+            if (claimedSlot != null) {
+                claimedSlot.setAvailable(true);
+                slotRepository.save(claimedSlot);
+            }
+            throw ex;
         }
 
         Appointment appointment = new Appointment();
         appointment.setAppointmentCode("APT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase());
-        appointment.setPatient(patient);
-        appointment.setDoctor(doctor);
-        appointment.setSlot(lockedSlot);
+        appointment.setPatientId(patient.getId());
+        appointment.setPatientUserId(patient.getUserId());
+        appointment.setPatientName(patient.getFullName());
+        appointment.setPatientEmail(patient.getEmail());
+        appointment.setDoctorId(doctor.getId());
+        appointment.setDoctorUserId(doctor.getUserId());
+        appointment.setDoctorName(doctor.getFullName());
+        appointment.setDoctorSpecialization(doctor.getSpecialization());
+        appointment.setConsultationFee(doctor.getConsultationFee());
+        appointment.setSlotId(claimedSlot != null ? claimedSlot.getId() : null);
         appointment.setScheduledStart(start);
         appointment.setScheduledEnd(end);
         appointment.setStatus(AppointmentStatus.PENDING_PAYMENT);
@@ -131,13 +161,12 @@ public class AppointmentService {
         Payment invoice = billingService.createInvoiceForAppointment(saved);
 
         auditService.record(caller.getUserId(), caller.getUsername(), "APPOINTMENT_BOOKED",
-                "APPOINTMENT", String.valueOf(saved.getId()),
+                "APPOINTMENT", saved.getId(),
                 saved.getAppointmentCode() + " invoice=" + invoice.getInvoiceNumber());
 
         return AppointmentDto.from(saved, null, invoice);
     }
 
-    @Transactional(readOnly = true)
     public List<AppointmentDto> getMyAppointments(CustomUserDetails caller) {
         List<Appointment> appointments = switch (caller.getRole()) {
             case PATIENT -> appointmentRepository.findByPatientUserIdOrderByScheduledStartDesc(caller.getUserId());
@@ -147,16 +176,14 @@ public class AppointmentService {
         return appointments.stream().map(this::toDto).toList();
     }
 
-    @Transactional(readOnly = true)
-    public AppointmentDto getByIdAuthorized(Long appointmentId, CustomUserDetails caller) {
+    public AppointmentDto getByIdAuthorized(String appointmentId, CustomUserDetails caller) {
         Appointment appt = appointmentRepository.findById(appointmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
         assertParticipantOrAdmin(appt, caller);
         return toDto(appt);
     }
 
-    @Transactional
-    public AppointmentDto cancelAppointment(Long appointmentId, String reason, CustomUserDetails caller) {
+    public AppointmentDto cancelAppointment(String appointmentId, String reason, CustomUserDetails caller) {
         Appointment appt = appointmentRepository.findById(appointmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
         assertParticipantOrAdmin(appt, caller);
@@ -171,12 +198,15 @@ public class AppointmentService {
         }
 
         appt.setStatus(AppointmentStatus.CANCELLED);
+        appt.setUpdatedAt(Instant.now());
         appt.setCancellationReason(
                 (reason != null && !reason.isBlank()) ? reason.trim() : "Cancelled by " + caller.getRole().name().toLowerCase());
 
-        if (appt.getSlot() != null && appt.getScheduledStart().isAfter(LocalDateTime.now())) {
-            appt.getSlot().setAvailable(true);
-            slotRepository.save(appt.getSlot());
+        if (appt.getSlotId() != null && appt.getScheduledStart().isAfter(LocalDateTime.now())) {
+            slotRepository.findById(appt.getSlotId()).ifPresent(slot -> {
+                slot.setAvailable(true);
+                slotRepository.save(slot);
+            });
         }
 
         if (consultation != null) {
@@ -193,8 +223,18 @@ public class AppointmentService {
 
         Appointment saved = appointmentRepository.save(appt);
         auditService.record(caller.getUserId(), caller.getUsername(), "APPOINTMENT_CANCELLED",
-                "APPOINTMENT", String.valueOf(saved.getId()), saved.getCancellationReason());
+                "APPOINTMENT", saved.getId(), saved.getCancellationReason());
         return AppointmentDto.from(saved, consultation, payment);
+    }
+
+    private boolean hasActiveOverlap(String field, String ownerId, LocalDateTime start, LocalDateTime end) {
+        Query q = new Query(new Criteria().andOperator(
+                Criteria.where(field).is(ownerId),
+                Criteria.where("status").in(List.of(AppointmentStatus.PENDING_PAYMENT, AppointmentStatus.CONFIRMED)),
+                Criteria.where("scheduledStart").lt(end),
+                Criteria.where("scheduledEnd").gt(start)
+        ));
+        return mongoTemplate.exists(q, Appointment.class);
     }
 
     private AppointmentDto toDto(Appointment appt) {
@@ -207,8 +247,8 @@ public class AppointmentService {
         if (caller.getRole() == Role.ADMIN) {
             return;
         }
-        boolean isPatient = appt.getPatient().getUser().getId().equals(caller.getUserId());
-        boolean isDoctor = appt.getDoctor().getUser().getId().equals(caller.getUserId());
+        boolean isPatient = appt.getPatientUserId().equals(caller.getUserId());
+        boolean isDoctor = appt.getDoctorUserId().equals(caller.getUserId());
         if (!isPatient && !isDoctor) {
             throw new ForbiddenException("Access denied to this appointment record");
         }

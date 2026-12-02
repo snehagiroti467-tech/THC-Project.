@@ -1,94 +1,127 @@
 package com.thc.billing;
 
-import com.thc.appointment.Appointment;
-import com.thc.patient.Patient;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "payments")
+@Document(collection = "payments")
 public class Payment {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @OneToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "appointment_id", nullable = false, unique = true)
-    private Appointment appointment;
+    @Indexed(unique = true)
+    private String appointmentId;
+    private String appointmentCode;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "patient_id", nullable = false)
-    private Patient patient;
+    @Indexed
+    private String patientId;
+    @Indexed
+    private String patientUserId;
+    private String patientName;
+    private String doctorUserId;
+    private String doctorName;
+    private String doctorSpecialization;
+    private LocalDateTime scheduledStart;
 
-    @Column(name = "invoice_number", nullable = false, unique = true, length = 40)
+    @Indexed(unique = true)
     private String invoiceNumber;
 
-    @Column(name = "base_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal baseFee;
-
-    @Column(name = "tax_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal taxAmount;
-
-    @Column(name = "service_charge", nullable = false, precision = 10, scale = 2)
     private BigDecimal serviceCharge;
-
-    @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
-
-    @Column(nullable = false, length = 10)
     private String currency = "INR";
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method", length = 20)
     private PaymentMethod paymentMethod;
-
-    @Column(name = "masked_payment_account", length = 64)
     private String maskedPaymentAccount;
 
-    @Column(name = "transaction_ref_id", unique = true, length = 64)
+    @Indexed(unique = true, sparse = true)
     private String transactionRefId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
     private PaymentStatus status = PaymentStatus.PENDING;
-
-    @Column(name = "failure_reason", length = 255)
     private String failureReason;
-
-    @Column(name = "paid_at")
     private Instant paidAt;
-
-    @Column(name = "refunded_at")
     private Instant refundedAt;
+    private Instant createdAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @PrePersist
-    void onCreate() {
-        this.createdAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public Appointment getAppointment() {
-        return appointment;
+    public String getAppointmentId() {
+        return appointmentId;
     }
 
-    public void setAppointment(Appointment appointment) {
-        this.appointment = appointment;
+    public void setAppointmentId(String appointmentId) {
+        this.appointmentId = appointmentId;
     }
 
-    public Patient getPatient() {
-        return patient;
+    public String getAppointmentCode() {
+        return appointmentCode;
     }
 
-    public void setPatient(Patient patient) {
-        this.patient = patient;
+    public void setAppointmentCode(String appointmentCode) {
+        this.appointmentCode = appointmentCode;
+    }
+
+    public String getPatientId() {
+        return patientId;
+    }
+
+    public void setPatientId(String patientId) {
+        this.patientId = patientId;
+    }
+
+    public String getPatientUserId() {
+        return patientUserId;
+    }
+
+    public void setPatientUserId(String patientUserId) {
+        this.patientUserId = patientUserId;
+    }
+
+    public String getPatientName() {
+        return patientName;
+    }
+
+    public void setPatientName(String patientName) {
+        this.patientName = patientName;
+    }
+
+    public String getDoctorUserId() {
+        return doctorUserId;
+    }
+
+    public void setDoctorUserId(String doctorUserId) {
+        this.doctorUserId = doctorUserId;
+    }
+
+    public String getDoctorName() {
+        return doctorName;
+    }
+
+    public void setDoctorName(String doctorName) {
+        this.doctorName = doctorName;
+    }
+
+    public String getDoctorSpecialization() {
+        return doctorSpecialization;
+    }
+
+    public void setDoctorSpecialization(String doctorSpecialization) {
+        this.doctorSpecialization = doctorSpecialization;
+    }
+
+    public LocalDateTime getScheduledStart() {
+        return scheduledStart;
+    }
+
+    public void setScheduledStart(LocalDateTime scheduledStart) {
+        this.scheduledStart = scheduledStart;
     }
 
     public String getInvoiceNumber() {

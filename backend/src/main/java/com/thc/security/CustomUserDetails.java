@@ -10,7 +10,7 @@ import java.util.List;
 
 public class CustomUserDetails implements UserDetails {
 
-    private final Long userId;
+    private final String userId;
     private final String email;
     private final String passwordHash;
     private final String fullName;
@@ -26,7 +26,7 @@ public class CustomUserDetails implements UserDetails {
         this.active = user.isActive();
     }
 
-    public Long getUserId() {
+    public String getUserId() {
         return userId;
     }
 

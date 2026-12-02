@@ -1,85 +1,78 @@
 package com.thc.messaging;
 
-import com.thc.consultation.Consultation;
-import com.thc.user.User;
-import jakarta.persistence.*;
+import com.thc.security.Role;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.time.Instant;
 
-@Entity
-@Table(name = "messages")
+@Document(collection = "messages")
 public class Message {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "consultation_id", nullable = false)
-    private Consultation consultation;
+    @Indexed
+    private String consultationId;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "sender_user_id", nullable = false)
-    private User sender;
+    private String senderUserId;
+    private String senderName;
+    private Role senderRole;
+    private String receiverUserId;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "receiver_user_id", nullable = false)
-    private User receiver;
-
-    @Column(nullable = false, columnDefinition = "TEXT")
     private String body;
-
-    @Column(name = "attachment_name", length = 255)
+    private String attachmentId;
     private String attachmentName;
-
-    @Column(name = "attachment_mime_type", length = 120)
     private String attachmentMimeType;
-
-    @Column(name = "attachment_size")
     private Long attachmentSize;
 
-    @Column(name = "attachment_storage_key", length = 255)
-    private String attachmentStorageKey;
-
-    @Column(name = "is_read", nullable = false)
     private boolean read = false;
-
-    @Column(name = "read_at")
     private Instant readAt;
+    private Instant sentAt = Instant.now();
 
-    @Column(name = "sent_at", nullable = false, updatable = false)
-    private Instant sentAt;
-
-    @PrePersist
-    void onCreate() {
-        this.sentAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public Consultation getConsultation() {
-        return consultation;
+    public String getConsultationId() {
+        return consultationId;
     }
 
-    public void setConsultation(Consultation consultation) {
-        this.consultation = consultation;
+    public void setConsultationId(String consultationId) {
+        this.consultationId = consultationId;
     }
 
-    public User getSender() {
-        return sender;
+    public String getSenderUserId() {
+        return senderUserId;
     }
 
-    public void setSender(User sender) {
-        this.sender = sender;
+    public void setSenderUserId(String senderUserId) {
+        this.senderUserId = senderUserId;
     }
 
-    public User getReceiver() {
-        return receiver;
+    public String getSenderName() {
+        return senderName;
     }
 
-    public void setReceiver(User receiver) {
-        this.receiver = receiver;
+    public void setSenderName(String senderName) {
+        this.senderName = senderName;
+    }
+
+    public Role getSenderRole() {
+        return senderRole;
+    }
+
+    public void setSenderRole(Role senderRole) {
+        this.senderRole = senderRole;
+    }
+
+    public String getReceiverUserId() {
+        return receiverUserId;
+    }
+
+    public void setReceiverUserId(String receiverUserId) {
+        this.receiverUserId = receiverUserId;
     }
 
     public String getBody() {
@@ -88,6 +81,14 @@ public class Message {
 
     public void setBody(String body) {
         this.body = body;
+    }
+
+    public String getAttachmentId() {
+        return attachmentId;
+    }
+
+    public void setAttachmentId(String attachmentId) {
+        this.attachmentId = attachmentId;
     }
 
     public String getAttachmentName() {
@@ -112,14 +113,6 @@ public class Message {
 
     public void setAttachmentSize(Long attachmentSize) {
         this.attachmentSize = attachmentSize;
-    }
-
-    public String getAttachmentStorageKey() {
-        return attachmentStorageKey;
-    }
-
-    public void setAttachmentStorageKey(String attachmentStorageKey) {
-        this.attachmentStorageKey = attachmentStorageKey;
     }
 
     public boolean isRead() {

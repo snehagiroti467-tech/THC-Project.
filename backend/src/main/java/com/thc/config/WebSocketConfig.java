@@ -95,7 +95,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                                 throw new ForbiddenException("Not authorized to subscribe to video room");
                             }
                         } else if (dest.startsWith("/topic/chat/")) {
-                            Long consultationId = Long.parseLong(dest.substring("/topic/chat/".length()));
+                            String consultationId = dest.substring("/topic/chat/".length());
                             if (!consultationService.canUserAccessConsultation(consultationId, caller.getUserId(), caller.getRole())) {
                                 throw new ForbiddenException("Not authorized to subscribe to consultation chat");
                             }

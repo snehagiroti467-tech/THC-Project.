@@ -29,14 +29,14 @@ public class MessageController {
 
     @GetMapping("/consultation/{consultationId}")
     @Operation(summary = "Fetch threaded messages for a consultation (FR-4.3)")
-    public ResponseEntity<List<MessageDto>> getThread(@PathVariable Long consultationId) {
+    public ResponseEntity<List<MessageDto>> getThread(@PathVariable String consultationId) {
         return ResponseEntity.ok(messageService.getThread(consultationId, SecurityUtils.currentUser()));
     }
 
     @PostMapping("/consultation/{consultationId}")
     @Operation(summary = "Send a text message in a consultation thread (FR-4.3)")
     public ResponseEntity<MessageDto> sendText(
-            @PathVariable Long consultationId,
+            @PathVariable String consultationId,
             @Valid @RequestBody SendMessageRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(messageService.sendMessage(consultationId, request.body(), null, SecurityUtils.currentUser()));
@@ -45,7 +45,7 @@ public class MessageController {
     @PostMapping(value = "/consultation/{consultationId}/attachment", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Send a message with an uploaded file attachment (FR-4.3)")
     public ResponseEntity<MessageDto> sendWithAttachment(
-            @PathVariable Long consultationId,
+            @PathVariable String consultationId,
             @RequestParam(value = "body", required = false) String body,
             @RequestPart("file") MultipartFile file) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -54,14 +54,14 @@ public class MessageController {
 
     @PostMapping("/consultation/{consultationId}/read")
     @Operation(summary = "Mark unread messages in a thread as read (read receipts)")
-    public ResponseEntity<Map<String, Integer>> markRead(@PathVariable Long consultationId) {
+    public ResponseEntity<Map<String, Integer>> markRead(@PathVariable String consultationId) {
         int updated = messageService.markRead(consultationId, SecurityUtils.currentUser());
         return ResponseEntity.ok(Map.of("markedRead", updated));
     }
 
     @GetMapping("/{messageId}/attachment")
     @Operation(summary = "Download a consultation message attachment")
-    public ResponseEntity<byte[]> downloadAttachment(@PathVariable Long messageId) {
+    public ResponseEntity<byte[]> downloadAttachment(@PathVariable String messageId) {
         var dl = messageService.downloadAttachment(messageId, SecurityUtils.currentUser());
         MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
         try {

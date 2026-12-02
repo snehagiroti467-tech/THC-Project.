@@ -9,10 +9,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 
 public record PaymentDto(
-        Long id,
-        Long appointmentId,
+        String id,
+        String appointmentId,
         String appointmentCode,
-        Long patientId,
+        String patientId,
         String patientName,
         String doctorName,
         String doctorSpecialization,
@@ -33,16 +33,15 @@ public record PaymentDto(
         Instant createdAt
 ) {
     public static PaymentDto from(Payment p) {
-        var appt = p.getAppointment();
         return new PaymentDto(
                 p.getId(),
-                appt.getId(),
-                appt.getAppointmentCode(),
-                p.getPatient().getId(),
-                p.getPatient().getUser().getFullName(),
-                appt.getDoctor().getUser().getFullName(),
-                appt.getDoctor().getSpecialization(),
-                appt.getScheduledStart(),
+                p.getAppointmentId(),
+                p.getAppointmentCode(),
+                p.getPatientId(),
+                p.getPatientName(),
+                p.getDoctorName(),
+                p.getDoctorSpecialization(),
+                p.getScheduledStart(),
                 p.getInvoiceNumber(),
                 p.getBaseFee(),
                 p.getTaxAmount(),

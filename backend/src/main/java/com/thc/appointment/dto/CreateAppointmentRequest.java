@@ -8,9 +8,9 @@ import java.time.LocalDateTime;
 
 public record CreateAppointmentRequest(
         @NotNull(message = "Doctor ID is required")
-        Long doctorId,
+        String doctorId,
 
-        Long slotId,
+        String slotId,
 
         LocalDateTime scheduledStart,
         LocalDateTime scheduledEnd,

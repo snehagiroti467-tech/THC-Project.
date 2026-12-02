@@ -1,9 +1,9 @@
 package com.thc.admin;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.Optional;
 
-public interface FeePolicyRepository extends JpaRepository<FeePolicy, Long> {
+public interface FeePolicyRepository extends MongoRepository<FeePolicy, String> {
     Optional<FeePolicy> findFirstByActiveTrueOrderByIdDesc();
 }
