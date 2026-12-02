@@ -1,5 +1,6 @@
 package com.thc.patient;
 
+import com.thc.appointment.AppointmentRepository;
 import com.thc.audit.AuditService;
 import com.thc.exception.ForbiddenException;
 import com.thc.exception.ResourceNotFoundException;
@@ -14,10 +15,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class PatientService {
 
     private final PatientRepository patientRepository;
+    private final AppointmentRepository appointmentRepository;
     private final AuditService auditService;
 
-    public PatientService(PatientRepository patientRepository, AuditService auditService) {
+    public PatientService(
+            PatientRepository patientRepository,
+            AppointmentRepository appointmentRepository,
+            AuditService auditService) {
         this.patientRepository = patientRepository;
+        this.appointmentRepository = appointmentRepository;
         this.auditService = auditService;
     }
 
@@ -55,12 +61,16 @@ public class PatientService {
     public PatientDto getPatientProfileForAuthorizedUser(Long patientId, CustomUserDetails caller) {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException("Patient not found"));
-        if (caller.getRole() == Role.ADMIN || caller.getRole() == Role.DOCTOR) {
+        if (caller.getRole() == Role.ADMIN) {
+            return PatientDto.from(patient);
+        }
+        if (caller.getRole() == Role.DOCTOR
+                && appointmentRepository.existsByDoctorUserIdAndPatientId(caller.getUserId(), patientId)) {
             return PatientDto.from(patient);
         }
         if (patient.getUser().getId().equals(caller.getUserId())) {
             return PatientDto.from(patient);
         }
-        throw new ForbiddenException("Patients may only view their own health profile");
+        throw new ForbiddenException("Access denied to patient medical profile");
     }
 }
