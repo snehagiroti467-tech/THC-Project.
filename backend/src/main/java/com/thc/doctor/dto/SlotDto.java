@@ -5,8 +5,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 public record SlotDto(
-        Long id,
-        Long doctorId,
+        String id,
+        String doctorId,
         LocalDate slotDate,
         LocalTime startTime,
         LocalTime endTime,
@@ -15,7 +15,7 @@ public record SlotDto(
     public static SlotDto from(DoctorAvailabilitySlot slot) {
         return new SlotDto(
                 slot.getId(),
-                slot.getDoctor().getId(),
+                slot.getDoctorId(),
                 slot.getSlotDate(),
                 slot.getStartTime(),
                 slot.getEndTime(),

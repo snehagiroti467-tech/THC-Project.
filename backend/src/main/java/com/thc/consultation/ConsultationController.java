@@ -30,7 +30,7 @@ public class ConsultationController {
 
     @GetMapping("/{consultationId}")
     @Operation(summary = "Get consultation details by ID")
-    public ResponseEntity<ConsultationDto> getById(@PathVariable Long consultationId) {
+    public ResponseEntity<ConsultationDto> getById(@PathVariable String consultationId) {
         return ResponseEntity.ok(consultationService.getByIdAuthorized(consultationId, SecurityUtils.currentUser()));
     }
 
@@ -42,14 +42,14 @@ public class ConsultationController {
 
     @PostMapping("/{consultationId}/start")
     @Operation(summary = "Start consultation session: SCHEDULED -> IN_PROGRESS (FR-3.3)")
-    public ResponseEntity<ConsultationDto> start(@PathVariable Long consultationId) {
+    public ResponseEntity<ConsultationDto> start(@PathVariable String consultationId) {
         return ResponseEntity.ok(consultationService.startConsultation(consultationId, SecurityUtils.currentUser()));
     }
 
     @PostMapping("/{consultationId}/complete")
     @Operation(summary = "Complete consultation session and log duration: IN_PROGRESS -> COMPLETED (FR-3.3)")
     public ResponseEntity<ConsultationDto> complete(
-            @PathVariable Long consultationId,
+            @PathVariable String consultationId,
             @Valid @RequestBody(required = false) CompleteConsultationRequest request) {
         return ResponseEntity.ok(consultationService.completeConsultation(consultationId, request, SecurityUtils.currentUser()));
     }

@@ -11,7 +11,7 @@ import java.util.List;
 
 public record CreatePrescriptionRequest(
         @NotNull(message = "Appointment or consultation ID is required")
-        Long appointmentId,
+        String appointmentId,
 
         @NotBlank(message = "Diagnosis notes are required")
         @Size(max = 4000)

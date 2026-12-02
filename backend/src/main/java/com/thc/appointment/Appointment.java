@@ -1,70 +1,49 @@
 package com.thc.appointment;
 
-import com.thc.doctor.Doctor;
-import com.thc.doctor.DoctorAvailabilitySlot;
-import com.thc.patient.Patient;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "appointments")
+@Document(collection = "appointments")
+@CompoundIndex(name = "idx_appt_doctor_time", def = "{'doctorId': 1, 'scheduledStart': 1, 'status': 1}")
 public class Appointment {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @Column(name = "appointment_code", nullable = false, unique = true, length = 32)
+    @Indexed(unique = true)
     private String appointmentCode;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "patient_id", nullable = false)
-    private Patient patient;
+    @Indexed
+    private String patientId;
+    @Indexed
+    private String patientUserId;
+    private String patientName;
+    private String patientEmail;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "doctor_id", nullable = false)
-    private Doctor doctor;
+    @Indexed
+    private String doctorId;
+    @Indexed
+    private String doctorUserId;
+    private String doctorName;
+    private String doctorSpecialization;
+    private BigDecimal consultationFee;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "slot_id")
-    private DoctorAvailabilitySlot slot;
-
-    @Column(name = "scheduled_start", nullable = false)
+    private String slotId;
     private LocalDateTime scheduledStart;
-
-    @Column(name = "scheduled_end", nullable = false)
     private LocalDateTime scheduledEnd;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
     private AppointmentStatus status = AppointmentStatus.PENDING_PAYMENT;
-
-    @Column(name = "reason_for_visit", nullable = false, length = 500)
     private String reasonForVisit;
-
-    @Column(name = "cancellation_reason", length = 255)
     private String cancellationReason;
+    private Instant createdAt = Instant.now();
+    private Instant updatedAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    @PrePersist
-    void onCreate() {
-        Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        this.updatedAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
@@ -76,28 +55,84 @@ public class Appointment {
         this.appointmentCode = appointmentCode;
     }
 
-    public Patient getPatient() {
-        return patient;
+    public String getPatientId() {
+        return patientId;
     }
 
-    public void setPatient(Patient patient) {
-        this.patient = patient;
+    public void setPatientId(String patientId) {
+        this.patientId = patientId;
     }
 
-    public Doctor getDoctor() {
-        return doctor;
+    public String getPatientUserId() {
+        return patientUserId;
     }
 
-    public void setDoctor(Doctor doctor) {
-        this.doctor = doctor;
+    public void setPatientUserId(String patientUserId) {
+        this.patientUserId = patientUserId;
     }
 
-    public DoctorAvailabilitySlot getSlot() {
-        return slot;
+    public String getPatientName() {
+        return patientName;
     }
 
-    public void setSlot(DoctorAvailabilitySlot slot) {
-        this.slot = slot;
+    public void setPatientName(String patientName) {
+        this.patientName = patientName;
+    }
+
+    public String getPatientEmail() {
+        return patientEmail;
+    }
+
+    public void setPatientEmail(String patientEmail) {
+        this.patientEmail = patientEmail;
+    }
+
+    public String getDoctorId() {
+        return doctorId;
+    }
+
+    public void setDoctorId(String doctorId) {
+        this.doctorId = doctorId;
+    }
+
+    public String getDoctorUserId() {
+        return doctorUserId;
+    }
+
+    public void setDoctorUserId(String doctorUserId) {
+        this.doctorUserId = doctorUserId;
+    }
+
+    public String getDoctorName() {
+        return doctorName;
+    }
+
+    public void setDoctorName(String doctorName) {
+        this.doctorName = doctorName;
+    }
+
+    public String getDoctorSpecialization() {
+        return doctorSpecialization;
+    }
+
+    public void setDoctorSpecialization(String doctorSpecialization) {
+        this.doctorSpecialization = doctorSpecialization;
+    }
+
+    public BigDecimal getConsultationFee() {
+        return consultationFee;
+    }
+
+    public void setConsultationFee(BigDecimal consultationFee) {
+        this.consultationFee = consultationFee;
+    }
+
+    public String getSlotId() {
+        return slotId;
+    }
+
+    public void setSlotId(String slotId) {
+        this.slotId = slotId;
     }
 
     public LocalDateTime getScheduledStart() {
@@ -146,5 +181,9 @@ public class Appointment {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

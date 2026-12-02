@@ -5,12 +5,12 @@ import com.thc.security.Role;
 import java.time.Instant;
 
 public record MessageDto(
-        Long id,
-        Long consultationId,
-        Long senderUserId,
+        String id,
+        String consultationId,
+        String senderUserId,
         String senderName,
         Role senderRole,
-        Long receiverUserId,
+        String receiverUserId,
         String body,
         String attachmentName,
         String attachmentMimeType,
@@ -23,16 +23,16 @@ public record MessageDto(
     public static MessageDto from(Message m) {
         return new MessageDto(
                 m.getId(),
-                m.getConsultation().getId(),
-                m.getSender().getId(),
-                m.getSender().getFullName(),
-                m.getSender().getRole(),
-                m.getReceiver().getId(),
+                m.getConsultationId(),
+                m.getSenderUserId(),
+                m.getSenderName(),
+                m.getSenderRole(),
+                m.getReceiverUserId(),
                 m.getBody(),
                 m.getAttachmentName(),
                 m.getAttachmentMimeType(),
                 m.getAttachmentSize(),
-                m.getAttachmentStorageKey() != null,
+                m.getAttachmentId() != null,
                 m.isRead(),
                 m.getReadAt(),
                 m.getSentAt()

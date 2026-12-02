@@ -1,6 +1,7 @@
 package com.thc.consultation;
 
 import com.thc.appointment.Appointment;
+import com.thc.appointment.AppointmentRepository;
 import com.thc.appointment.AppointmentStatus;
 import com.thc.audit.AuditService;
 import com.thc.consultation.dto.CompleteConsultationRequest;
@@ -12,7 +13,6 @@ import com.thc.exception.ResourceNotFoundException;
 import com.thc.security.CustomUserDetails;
 import com.thc.security.Role;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -26,67 +26,81 @@ public class ConsultationService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final ConsultationRepository consultationRepository;
+    private final AppointmentRepository appointmentRepository;
     private final AuditService auditService;
 
-    public ConsultationService(ConsultationRepository consultationRepository, AuditService auditService) {
+    public ConsultationService(
+            ConsultationRepository consultationRepository,
+            AppointmentRepository appointmentRepository,
+            AuditService auditService) {
         this.consultationRepository = consultationRepository;
+        this.appointmentRepository = appointmentRepository;
         this.auditService = auditService;
     }
 
-    @Transactional
     public Consultation createForConfirmedAppointment(Appointment appointment) {
         return consultationRepository.findByAppointmentId(appointment.getId())
                 .orElseGet(() -> {
                     Consultation consultation = new Consultation();
-                    consultation.setAppointment(appointment);
+                    consultation.setAppointmentId(appointment.getId());
+                    consultation.setAppointmentCode(appointment.getAppointmentCode());
+                    consultation.setPatientId(appointment.getPatientId());
+                    consultation.setPatientUserId(appointment.getPatientUserId());
+                    consultation.setPatientName(appointment.getPatientName());
+                    consultation.setDoctorId(appointment.getDoctorId());
+                    consultation.setDoctorUserId(appointment.getDoctorUserId());
+                    consultation.setDoctorName(appointment.getDoctorName());
+                    consultation.setDoctorSpecialization(appointment.getDoctorSpecialization());
+                    consultation.setScheduledStart(appointment.getScheduledStart());
+                    consultation.setScheduledEnd(appointment.getScheduledEnd());
+                    consultation.setReasonForVisit(appointment.getReasonForVisit());
                     consultation.setRoomToken(generateRoomToken());
                     consultation.setStatus(ConsultationStatus.SCHEDULED);
                     return consultationRepository.save(consultation);
                 });
     }
 
-    @Transactional(readOnly = true)
     public List<ConsultationDto> getMyConsultations(CustomUserDetails caller) {
         List<Consultation> list = switch (caller.getRole()) {
-            case PATIENT -> consultationRepository.findByAppointmentPatientUserIdOrderByCreatedAtDesc(caller.getUserId());
-            case DOCTOR -> consultationRepository.findByAppointmentDoctorUserIdOrderByCreatedAtDesc(caller.getUserId());
-            case ADMIN -> consultationRepository.findAll();
+            case PATIENT -> consultationRepository.findByPatientUserIdOrderByCreatedAtDesc(caller.getUserId());
+            case DOCTOR -> consultationRepository.findByDoctorUserIdOrderByCreatedAtDesc(caller.getUserId());
+            case ADMIN -> consultationRepository.findAllByOrderByCreatedAtDesc();
         };
         return list.stream().map(ConsultationDto::from).toList();
     }
 
-    @Transactional(readOnly = true)
-    public ConsultationDto getByIdAuthorized(Long consultationId, CustomUserDetails caller) {
+    public ConsultationDto getByIdAuthorized(String consultationId, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findById(consultationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
         assertParticipantOrAdmin(consultation, caller);
         return ConsultationDto.from(consultation);
     }
 
-    @Transactional(readOnly = true)
     public ConsultationDto getByRoomTokenAuthorized(String roomToken, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findByRoomToken(roomToken)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation room not found"));
         assertParticipantOrAdmin(consultation, caller);
-        if (consultation.getAppointment().getStatus() == AppointmentStatus.PENDING_PAYMENT) {
+        Appointment appt = appointmentRepository.findById(consultation.getAppointmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Parent appointment not found"));
+        if (appt.getStatus() == AppointmentStatus.PENDING_PAYMENT) {
             throw new ForbiddenException("Consultation payment must be completed before accessing the video room");
         }
         return ConsultationDto.from(consultation);
     }
 
-    @Transactional(readOnly = true)
-    public boolean canUserAccessRoom(String roomToken, Long userId, Role role) {
+    public boolean canUserAccessRoom(String roomToken, String userId, Role role) {
         if (role == Role.ADMIN) {
             return true;
         }
         return consultationRepository.findByRoomToken(roomToken)
                 .map(c -> isParticipant(c, userId)
-                        && c.getAppointment().getStatus() != AppointmentStatus.PENDING_PAYMENT)
+                        && appointmentRepository.findById(c.getAppointmentId())
+                                .map(a -> a.getStatus() != AppointmentStatus.PENDING_PAYMENT)
+                                .orElse(false))
                 .orElse(false);
     }
 
-    @Transactional(readOnly = true)
-    public boolean canUserAccessConsultation(Long consultationId, Long userId, Role role) {
+    public boolean canUserAccessConsultation(String consultationId, String userId, Role role) {
         if (role == Role.ADMIN) {
             return true;
         }
@@ -95,13 +109,14 @@ public class ConsultationService {
                 .orElse(false);
     }
 
-    @Transactional
-    public ConsultationDto startConsultation(Long consultationId, CustomUserDetails caller) {
+    public ConsultationDto startConsultation(String consultationId, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findById(consultationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
         assertParticipantOrAdmin(consultation, caller);
 
-        if (consultation.getAppointment().getStatus() != AppointmentStatus.CONFIRMED) {
+        Appointment appt = appointmentRepository.findById(consultation.getAppointmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
+        if (appt.getStatus() != AppointmentStatus.CONFIRMED) {
             throw new ConflictException("Appointment must be CONFIRMED and paid before starting consultation");
         }
         if (consultation.getStatus() == ConsultationStatus.IN_PROGRESS) {
@@ -116,17 +131,15 @@ public class ConsultationService {
         Consultation saved = consultationRepository.save(consultation);
 
         auditService.record(caller.getUserId(), caller.getUsername(), "CONSULTATION_STARTED",
-                "CONSULTATION", String.valueOf(saved.getId()), "Room " + saved.getRoomToken() + " in progress");
+                "CONSULTATION", saved.getId(), "Room " + saved.getRoomToken() + " in progress");
         return ConsultationDto.from(saved);
     }
 
-    @Transactional
-    public ConsultationDto completeConsultation(Long consultationId, CompleteConsultationRequest req, CustomUserDetails caller) {
+    public ConsultationDto completeConsultation(String consultationId, CompleteConsultationRequest req, CustomUserDetails caller) {
         Consultation consultation = consultationRepository.findById(consultationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Consultation not found"));
 
-        if (caller.getRole() != Role.ADMIN
-                && !consultation.getAppointment().getDoctor().getUser().getId().equals(caller.getUserId())) {
+        if (caller.getRole() != Role.ADMIN && !consultation.getDoctorUserId().equals(caller.getUserId())) {
             throw new ForbiddenException("Only the assigned doctor or administrator can complete the consultation");
         }
         if (consultation.getStatus() != ConsultationStatus.IN_PROGRESS) {
@@ -144,11 +157,16 @@ public class ConsultationService {
         if (req != null && req.clinicalNotes() != null) {
             consultation.setClinicalNotes(req.clinicalNotes().trim());
         }
-        consultation.getAppointment().setStatus(AppointmentStatus.COMPLETED);
-
         Consultation saved = consultationRepository.save(consultation);
+
+        appointmentRepository.findById(consultation.getAppointmentId()).ifPresent(appt -> {
+            appt.setStatus(AppointmentStatus.COMPLETED);
+            appt.setUpdatedAt(Instant.now());
+            appointmentRepository.save(appt);
+        });
+
         auditService.record(caller.getUserId(), caller.getUsername(), "CONSULTATION_COMPLETED",
-                "CONSULTATION", String.valueOf(saved.getId()), "Duration=" + durationSeconds + "s");
+                "CONSULTATION", saved.getId(), "Duration=" + durationSeconds + "s");
         return ConsultationDto.from(saved);
     }
 
@@ -161,10 +179,9 @@ public class ConsultationService {
         }
     }
 
-    private boolean isParticipant(Consultation consultation, Long userId) {
-        var appt = consultation.getAppointment();
-        return appt.getPatient().getUser().getId().equals(userId)
-                || appt.getDoctor().getUser().getId().equals(userId);
+    private boolean isParticipant(Consultation consultation, String userId) {
+        return consultation.getPatientUserId().equals(userId)
+                || consultation.getDoctorUserId().equals(userId);
     }
 
     private String generateRoomToken() {

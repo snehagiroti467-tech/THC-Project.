@@ -4,8 +4,8 @@ import com.thc.patient.Patient;
 import java.time.LocalDate;
 
 public record PatientDto(
-        Long id,
-        Long userId,
+        String id,
+        String userId,
         String fullName,
         String email,
         String phone,
@@ -22,10 +22,10 @@ public record PatientDto(
     public static PatientDto from(Patient patient) {
         return new PatientDto(
                 patient.getId(),
-                patient.getUser().getId(),
-                patient.getUser().getFullName(),
-                patient.getUser().getEmail(),
-                patient.getUser().getPhone(),
+                patient.getUserId(),
+                patient.getFullName(),
+                patient.getEmail(),
+                patient.getPhone(),
                 patient.getDateOfBirth(),
                 patient.getGender(),
                 patient.getBloodGroup(),

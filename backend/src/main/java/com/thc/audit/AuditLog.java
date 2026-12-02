@@ -1,51 +1,36 @@
 package com.thc.audit;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.time.Instant;
 
-@Entity
-@Table(name = "audit_logs")
+@Document(collection = "audit_logs")
 public class AuditLog {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @Column(name = "actor_user_id")
-    private Long actorUserId;
-
-    @Column(name = "actor_email", length = 160)
+    private String actorUserId;
     private String actorEmail;
-
-    @Column(nullable = false, length = 80)
     private String action;
-
-    @Column(name = "entity_type", nullable = false, length = 60)
     private String entityType;
-
-    @Column(name = "entity_id", length = 64)
     private String entityId;
-
-    @Column(length = 500)
     private String details;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
+    @Indexed
+    private Instant createdAt = Instant.now();
 
-    @PrePersist
-    void onCreate() {
-        this.createdAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public Long getActorUserId() {
+    public String getActorUserId() {
         return actorUserId;
     }
 
-    public void setActorUserId(Long actorUserId) {
+    public void setActorUserId(String actorUserId) {
         this.actorUserId = actorUserId;
     }
 

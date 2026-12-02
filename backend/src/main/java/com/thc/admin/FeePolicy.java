@@ -1,48 +1,30 @@
 package com.thc.admin;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
-@Entity
-@Table(name = "fee_policies")
+@Document(collection = "fee_policies")
 public class FeePolicy {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @Column(name = "policy_name", nullable = false, unique = true, length = 100)
+    @Indexed(unique = true)
     private String policyName;
 
-    @Column(name = "tax_rate_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal taxRatePercent = new BigDecimal("5.00");
-
-    @Column(name = "service_charge_flat", nullable = false, precision = 10, scale = 2)
     private BigDecimal serviceChargeFlat = new BigDecimal("25.00");
-
-    @Column(name = "min_consultation_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal minConsultationFee = new BigDecimal("100.00");
-
-    @Column(name = "max_consultation_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal maxConsultationFee = new BigDecimal("10000.00");
-
-    @Column(name = "is_active", nullable = false)
     private boolean active = true;
+    private String updatedByUserId;
+    private Instant updatedAt = Instant.now();
 
-    @Column(name = "updated_by_user_id")
-    private Long updatedByUserId;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    @PrePersist
-    @PreUpdate
-    void onSave() {
-        this.updatedAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
@@ -94,15 +76,19 @@ public class FeePolicy {
         this.active = active;
     }
 
-    public Long getUpdatedByUserId() {
+    public String getUpdatedByUserId() {
         return updatedByUserId;
     }
 
-    public void setUpdatedByUserId(Long updatedByUserId) {
+    public void setUpdatedByUserId(String updatedByUserId) {
         this.updatedByUserId = updatedByUserId;
     }
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

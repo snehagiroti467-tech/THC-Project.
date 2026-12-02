@@ -1,9 +1,9 @@
 package com.thc.patient;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.Optional;
 
-public interface PatientRepository extends JpaRepository<Patient, Long> {
-    Optional<Patient> findByUserId(Long userId);
+public interface PatientRepository extends MongoRepository<Patient, String> {
+    Optional<Patient> findByUserId(String userId);
 }

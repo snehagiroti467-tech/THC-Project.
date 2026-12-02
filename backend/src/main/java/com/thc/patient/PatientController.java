@@ -37,7 +37,7 @@ public class PatientController {
 
     @GetMapping("/{patientId}")
     @Operation(summary = "View patient health profile (strict RBAC: self, assigned doctor, or admin)")
-    public ResponseEntity<PatientDto> getById(@PathVariable Long patientId) {
+    public ResponseEntity<PatientDto> getById(@PathVariable String patientId) {
         return ResponseEntity.ok(
                 patientService.getPatientProfileForAuthorizedUser(patientId, SecurityUtils.currentUser()));
     }

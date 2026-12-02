@@ -11,59 +11,84 @@ import com.thc.exception.BadRequestException;
 import com.thc.exception.ConflictException;
 import com.thc.exception.ForbiddenException;
 import com.thc.exception.ResourceNotFoundException;
+import com.thc.user.User;
+import com.thc.user.UserRepository;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Service
 public class DoctorService {
 
     private final DoctorRepository doctorRepository;
     private final DoctorAvailabilitySlotRepository slotRepository;
+    private final UserRepository userRepository;
     private final FeePolicyRepository feePolicyRepository;
+    private final MongoTemplate mongoTemplate;
     private final AuditService auditService;
 
     public DoctorService(
             DoctorRepository doctorRepository,
             DoctorAvailabilitySlotRepository slotRepository,
+            UserRepository userRepository,
             FeePolicyRepository feePolicyRepository,
+            MongoTemplate mongoTemplate,
             AuditService auditService) {
         this.doctorRepository = doctorRepository;
         this.slotRepository = slotRepository;
+        this.userRepository = userRepository;
         this.feePolicyRepository = feePolicyRepository;
+        this.mongoTemplate = mongoTemplate;
         this.auditService = auditService;
     }
 
-    @Transactional(readOnly = true)
     public List<DoctorDto> searchDoctors(String specialization, String query, BigDecimal maxFee, boolean verifiedOnly) {
-        String specFilter = (specialization == null || specialization.isBlank()) ? null : specialization.trim();
-        String queryFilter = (query == null || query.isBlank()) ? null : query.trim();
-        return doctorRepository.searchDoctors(specFilter, queryFilter, maxFee, verifiedOnly)
-                .stream()
-                .map(DoctorDto::from)
-                .toList();
+        List<Criteria> criteria = new ArrayList<>();
+        criteria.add(Criteria.where("userActive").is(true));
+        if (verifiedOnly) {
+            criteria.add(Criteria.where("verificationStatus").is(VerificationStatus.VERIFIED));
+        }
+        if (specialization != null && !specialization.isBlank()) {
+            criteria.add(Criteria.where("specialization").regex(Pattern.quote(specialization.trim()), "i"));
+        }
+        if (maxFee != null) {
+            criteria.add(Criteria.where("consultationFee").lte(maxFee));
+        }
+        if (query != null && !query.isBlank()) {
+            String quoted = Pattern.quote(query.trim());
+            criteria.add(new Criteria().orOperator(
+                    Criteria.where("fullName").regex(quoted, "i"),
+                    Criteria.where("specialization").regex(quoted, "i")
+            ));
+        }
+        Query mongoQuery = new Query(new Criteria().andOperator(criteria.toArray(new Criteria[0])))
+                .with(Sort.by(Sort.Order.asc("verificationStatus"), Sort.Order.asc("fullName")));
+        return mongoTemplate.find(mongoQuery, Doctor.class).stream().map(DoctorDto::from).toList();
     }
 
-    @Transactional(readOnly = true)
-    public DoctorDto getDoctorById(Long doctorId) {
+    public DoctorDto getDoctorById(String doctorId) {
         Doctor doctor = doctorRepository.findById(doctorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor not found"));
         return DoctorDto.from(doctor);
     }
 
-    @Transactional(readOnly = true)
-    public DoctorDto getMyProfile(Long userId) {
+    public DoctorDto getMyProfile(String userId) {
         Doctor doctor = doctorRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
         return DoctorDto.from(doctor);
     }
 
-    @Transactional
-    public DoctorDto updateMyProfile(Long userId, DoctorProfileUpdateRequest req) {
+    public DoctorDto updateMyProfile(String userId, DoctorProfileUpdateRequest req) {
         Doctor doctor = doctorRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
 
@@ -83,23 +108,30 @@ public class DoctorService {
             }
         }
 
-        doctor.getUser().setFullName(req.fullName().trim());
-        doctor.getUser().setPhone(req.phone() == null ? null : req.phone().trim());
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
+        user.setFullName(req.fullName().trim());
+        user.setPhone(req.phone() == null ? null : req.phone().trim());
+        user.setUpdatedAt(Instant.now());
+        userRepository.save(user);
+
+        doctor.setFullName(user.getFullName());
+        doctor.setPhone(user.getPhone());
         doctor.setSpecialization(req.specialization().trim());
         doctor.setMedicalLicenseId(licenseId);
         doctor.setConsultationFee(req.consultationFee());
         doctor.setYearsExperience(req.yearsExperience());
         doctor.setQualifications(req.qualifications());
         doctor.setBio(req.bio());
+        doctor.setUpdatedAt(Instant.now());
 
         Doctor saved = doctorRepository.save(doctor);
-        auditService.record(userId, saved.getUser().getEmail(), "DOCTOR_PROFILE_UPDATED", "DOCTOR",
-                String.valueOf(saved.getId()), "Updated specialization=" + saved.getSpecialization());
+        auditService.record(userId, saved.getEmail(), "DOCTOR_PROFILE_UPDATED", "DOCTOR",
+                saved.getId(), "Updated specialization=" + saved.getSpecialization());
         return DoctorDto.from(saved);
     }
 
-    @Transactional(readOnly = true)
-    public List<SlotDto> getAvailableSlots(Long doctorId, LocalDate fromDate) {
+    public List<SlotDto> getAvailableSlots(String doctorId, LocalDate fromDate) {
         if (!doctorRepository.existsById(doctorId)) {
             throw new ResourceNotFoundException("Doctor not found");
         }
@@ -113,8 +145,7 @@ public class DoctorService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public List<SlotDto> getMySlots(Long userId) {
+    public List<SlotDto> getMySlots(String userId) {
         Doctor doctor = doctorRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
         return slotRepository
@@ -125,8 +156,7 @@ public class DoctorService {
                 .toList();
     }
 
-    @Transactional
-    public SlotDto addSlot(Long userId, SlotRequest req) {
+    public SlotDto addSlot(String userId, SlotRequest req) {
         Doctor doctor = doctorRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
 
@@ -137,12 +167,19 @@ public class DoctorService {
         if (!startDateTime.isAfter(LocalDateTime.now())) {
             throw new BadRequestException("Availability slot must be scheduled in the future");
         }
-        if (slotRepository.existsOverlappingSlot(doctor.getId(), req.slotDate(), req.startTime(), req.endTime())) {
+
+        Query overlapQuery = new Query(new Criteria().andOperator(
+                Criteria.where("doctorId").is(doctor.getId()),
+                Criteria.where("slotDate").is(req.slotDate()),
+                Criteria.where("startTime").lt(req.endTime()),
+                Criteria.where("endTime").gt(req.startTime())
+        ));
+        if (mongoTemplate.exists(overlapQuery, DoctorAvailabilitySlot.class)) {
             throw new ConflictException("This time slot overlaps with an existing availability slot");
         }
 
         DoctorAvailabilitySlot slot = new DoctorAvailabilitySlot();
-        slot.setDoctor(doctor);
+        slot.setDoctorId(doctor.getId());
         slot.setSlotDate(req.slotDate());
         slot.setStartTime(req.startTime());
         slot.setEndTime(req.endTime());
@@ -150,13 +187,12 @@ public class DoctorService {
         return SlotDto.from(slotRepository.save(slot));
     }
 
-    @Transactional
-    public void deleteSlot(Long userId, Long slotId) {
+    public void deleteSlot(String userId, String slotId) {
         Doctor doctor = doctorRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
         DoctorAvailabilitySlot slot = slotRepository.findById(slotId)
                 .orElseThrow(() -> new ResourceNotFoundException("Availability slot not found"));
-        if (!slot.getDoctor().getId().equals(doctor.getId())) {
+        if (!slot.getDoctorId().equals(doctor.getId())) {
             throw new ForbiddenException("Cannot remove another doctor's availability slot");
         }
         if (!slot.isAvailable()) {

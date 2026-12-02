@@ -1,77 +1,71 @@
 package com.thc.patient;
 
-import com.thc.user.User;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.time.Instant;
 import java.time.LocalDate;
 
-@Entity
-@Table(name = "patients")
+@Document(collection = "patients")
 public class Patient {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @OneToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
-    private User user;
+    @Indexed(unique = true)
+    private String userId;
 
-    @Column(name = "date_of_birth")
+    private String fullName;
+    private String email;
+    private String phone;
+
     private LocalDate dateOfBirth;
-
-    @Column(length = 30)
     private String gender;
-
-    @Column(name = "blood_group", length = 10)
     private String bloodGroup;
-
-    @Column(length = 255)
     private String address;
-
-    @Column(columnDefinition = "TEXT")
     private String allergies;
-
-    @Column(name = "medical_history", columnDefinition = "TEXT")
     private String medicalHistory;
-
-    @Column(name = "emergency_contact_name", length = 120)
     private String emergencyContactName;
-
-    @Column(name = "emergency_contact_phone", length = 25)
     private String emergencyContactPhone;
-
-    @Column(name = "emergency_contact_relation", length = 60)
     private String emergencyContactRelation;
+    private Instant createdAt = Instant.now();
+    private Instant updatedAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    @PrePersist
-    void onCreate() {
-        Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        this.updatedAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public User getUser() {
-        return user;
+    public String getUserId() {
+        return userId;
     }
 
-    public void setUser(User user) {
-        this.user = user;
+    public void setUserId(String userId) {
+        this.userId = userId;
+    }
+
+    public String getFullName() {
+        return fullName;
+    }
+
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
     }
 
     public LocalDate getDateOfBirth() {
@@ -152,5 +146,9 @@ public class Patient {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

@@ -35,11 +35,11 @@ public class PdfExportService {
         meta.setWidthPercentage(100);
         meta.setSpacingBefore(10);
         meta.setSpacingAfter(12);
-        addMetaCell(meta, "Patient", rx.getPatient().getUser().getFullName() + " (" + rx.getPatient().getUser().getEmail() + ")");
+        addMetaCell(meta, "Patient", rx.getPatientName() + " (" + rx.getPatientEmail() + ")");
         addMetaCell(meta, "Issued At", TS_FMT.format(rx.getIssuedAt()));
-        addMetaCell(meta, "Doctor", rx.getDoctor().getUser().getFullName() + " — " + rx.getDoctor().getSpecialization());
-        addMetaCell(meta, "Medical License", rx.getDoctor().getMedicalLicenseId());
-        addMetaCell(meta, "Appointment Code", rx.getAppointment().getAppointmentCode());
+        addMetaCell(meta, "Doctor", rx.getDoctorName() + " — " + rx.getDoctorSpecialization());
+        addMetaCell(meta, "Medical License", rx.getMedicalLicenseId());
+        addMetaCell(meta, "Appointment Code", rx.getAppointmentCode());
         addMetaCell(meta, "Valid Until", rx.getValidUntil() != null ? rx.getValidUntil().toString() : "As directed");
         doc.add(meta);
 
@@ -80,15 +80,14 @@ public class PdfExportService {
 
         addHeader(doc, "CONSULTATION PAYMENT RECEIPT", "Invoice No: " + p.getInvoiceNumber());
 
-        var appt = p.getAppointment();
         PdfPTable meta = new PdfPTable(2);
         meta.setWidthPercentage(100);
         meta.setSpacingBefore(10);
         meta.setSpacingAfter(12);
-        addMetaCell(meta, "Patient", p.getPatient().getUser().getFullName());
+        addMetaCell(meta, "Patient", p.getPatientName());
         addMetaCell(meta, "Payment Status", p.getStatus().name());
-        addMetaCell(meta, "Doctor", appt.getDoctor().getUser().getFullName() + " (" + appt.getDoctor().getSpecialization() + ")");
-        addMetaCell(meta, "Appointment Code", appt.getAppointmentCode());
+        addMetaCell(meta, "Doctor", p.getDoctorName() + " (" + p.getDoctorSpecialization() + ")");
+        addMetaCell(meta, "Appointment Code", p.getAppointmentCode());
         addMetaCell(meta, "Payment Method", p.getPaymentMethod() != null ? p.getPaymentMethod().name() : "Pending");
         addMetaCell(meta, "Account / Handle", p.getMaskedPaymentAccount() != null ? p.getMaskedPaymentAccount() : "-");
         addMetaCell(meta, "Transaction Ref", p.getTransactionRefId() != null ? p.getTransactionRefId() : "-");

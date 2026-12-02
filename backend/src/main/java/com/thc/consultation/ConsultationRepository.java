@@ -1,13 +1,14 @@
 package com.thc.consultation;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.List;
 import java.util.Optional;
 
-public interface ConsultationRepository extends JpaRepository<Consultation, Long> {
-    Optional<Consultation> findByAppointmentId(Long appointmentId);
+public interface ConsultationRepository extends MongoRepository<Consultation, String> {
+    Optional<Consultation> findByAppointmentId(String appointmentId);
     Optional<Consultation> findByRoomToken(String roomToken);
-    List<Consultation> findByAppointmentPatientUserIdOrderByCreatedAtDesc(Long userId);
-    List<Consultation> findByAppointmentDoctorUserIdOrderByCreatedAtDesc(Long userId);
+    List<Consultation> findByPatientUserIdOrderByCreatedAtDesc(String userId);
+    List<Consultation> findByDoctorUserIdOrderByCreatedAtDesc(String userId);
+    List<Consultation> findAllByOrderByCreatedAtDesc();
 }

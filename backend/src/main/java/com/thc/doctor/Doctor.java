@@ -1,78 +1,83 @@
 package com.thc.doctor;
 
-import com.thc.user.User;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
-@Entity
-@Table(name = "doctors")
+@Document(collection = "doctors")
 public class Doctor {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @OneToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
-    private User user;
+    @Indexed(unique = true)
+    private String userId;
 
-    @Column(nullable = false, length = 100)
+    private String fullName;
+    private String email;
+    private String phone;
+    private boolean userActive = true;
+
     private String specialization;
 
-    @Column(name = "medical_license_id", nullable = false, unique = true, length = 80)
+    @Indexed(unique = true)
     private String medicalLicenseId;
 
-    @Column(name = "consultation_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal consultationFee;
-
-    @Column(name = "years_experience", nullable = false)
     private int yearsExperience = 0;
-
-    @Column(length = 255)
     private String qualifications;
-
-    @Column(columnDefinition = "TEXT")
     private String bio;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "verification_status", nullable = false, length = 20)
     private VerificationStatus verificationStatus = VerificationStatus.PENDING;
-
-    @Column(name = "verified_by_user_id")
-    private Long verifiedByUserId;
-
-    @Column(name = "verified_at")
+    private String verifiedByUserId;
     private Instant verifiedAt;
+    private Instant createdAt = Instant.now();
+    private Instant updatedAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    @PrePersist
-    void onCreate() {
-        Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        this.updatedAt = Instant.now();
-    }
-
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
-    public User getUser() {
-        return user;
+    public String getUserId() {
+        return userId;
     }
 
-    public void setUser(User user) {
-        this.user = user;
+    public void setUserId(String userId) {
+        this.userId = userId;
+    }
+
+    public String getFullName() {
+        return fullName;
+    }
+
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public boolean isUserActive() {
+        return userActive;
+    }
+
+    public void setUserActive(boolean userActive) {
+        this.userActive = userActive;
     }
 
     public String getSpecialization() {
@@ -131,11 +136,11 @@ public class Doctor {
         this.verificationStatus = verificationStatus;
     }
 
-    public Long getVerifiedByUserId() {
+    public String getVerifiedByUserId() {
         return verifiedByUserId;
     }
 
-    public void setVerifiedByUserId(Long verifiedByUserId) {
+    public void setVerifiedByUserId(String verifiedByUserId) {
         this.verifiedByUserId = verifiedByUserId;
     }
 
@@ -153,5 +158,9 @@ public class Doctor {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

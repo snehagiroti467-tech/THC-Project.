@@ -3,11 +3,13 @@ package com.thc.billing;
 import com.thc.admin.FeePolicy;
 import com.thc.admin.FeePolicyRepository;
 import com.thc.appointment.Appointment;
+import com.thc.appointment.AppointmentRepository;
 import com.thc.appointment.AppointmentStatus;
 import com.thc.audit.AuditService;
 import com.thc.billing.dto.CheckoutRequest;
 import com.thc.billing.dto.FeePolicyDto;
 import com.thc.billing.dto.PaymentDto;
+import com.thc.common.PdfExportService;
 import com.thc.consultation.ConsultationService;
 import com.thc.exception.BadRequestException;
 import com.thc.exception.ConflictException;
@@ -16,7 +18,6 @@ import com.thc.exception.ResourceNotFoundException;
 import com.thc.security.CustomUserDetails;
 import com.thc.security.Role;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,27 +35,32 @@ public class BillingService {
     private static final Pattern EXPIRY_PATTERN = Pattern.compile("^(0[1-9]|1[0-2])/\\d{2}$");
 
     private final PaymentRepository paymentRepository;
+    private final AppointmentRepository appointmentRepository;
     private final FeePolicyRepository feePolicyRepository;
     private final ConsultationService consultationService;
+    private final PdfExportService pdfExportService;
     private final AuditService auditService;
 
     public BillingService(
             PaymentRepository paymentRepository,
+            AppointmentRepository appointmentRepository,
             FeePolicyRepository feePolicyRepository,
             ConsultationService consultationService,
+            PdfExportService pdfExportService,
             AuditService auditService) {
         this.paymentRepository = paymentRepository;
+        this.appointmentRepository = appointmentRepository;
         this.feePolicyRepository = feePolicyRepository;
         this.consultationService = consultationService;
+        this.pdfExportService = pdfExportService;
         this.auditService = auditService;
     }
 
-    @Transactional
     public Payment createInvoiceForAppointment(Appointment appointment) {
         return paymentRepository.findByAppointmentId(appointment.getId())
                 .orElseGet(() -> {
                     FeePolicy policy = getOrCreateDefaultPolicy();
-                    BigDecimal baseFee = appointment.getDoctor().getConsultationFee().setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal baseFee = appointment.getConsultationFee().setScale(2, RoundingMode.HALF_UP);
                     BigDecimal taxAmount = baseFee
                             .multiply(policy.getTaxRatePercent())
                             .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
@@ -62,8 +68,15 @@ public class BillingService {
                     BigDecimal totalAmount = baseFee.add(taxAmount).add(serviceCharge).setScale(2, RoundingMode.HALF_UP);
 
                     Payment payment = new Payment();
-                    payment.setAppointment(appointment);
-                    payment.setPatient(appointment.getPatient());
+                    payment.setAppointmentId(appointment.getId());
+                    payment.setAppointmentCode(appointment.getAppointmentCode());
+                    payment.setPatientId(appointment.getPatientId());
+                    payment.setPatientUserId(appointment.getPatientUserId());
+                    payment.setPatientName(appointment.getPatientName());
+                    payment.setDoctorUserId(appointment.getDoctorUserId());
+                    payment.setDoctorName(appointment.getDoctorName());
+                    payment.setDoctorSpecialization(appointment.getDoctorSpecialization());
+                    payment.setScheduledStart(appointment.getScheduledStart());
                     payment.setInvoiceNumber(generateInvoiceNumber());
                     payment.setBaseFee(baseFee);
                     payment.setTaxAmount(taxAmount);
@@ -75,16 +88,17 @@ public class BillingService {
                 });
     }
 
-    @Transactional
-    public PaymentDto processCheckout(Long paymentId, CheckoutRequest request, CustomUserDetails caller) {
+    public PaymentDto processCheckout(String paymentId, CheckoutRequest request, CustomUserDetails caller) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
 
-        if (caller.getRole() != Role.ADMIN
-                && !payment.getPatient().getUser().getId().equals(caller.getUserId())) {
+        if (caller.getRole() != Role.ADMIN && !payment.getPatientUserId().equals(caller.getUserId())) {
             throw new ForbiddenException("You can only pay for your own consultation invoices");
         }
-        if (payment.getAppointment().getStatus() == AppointmentStatus.CANCELLED) {
+        Appointment appointment = appointmentRepository.findById(payment.getAppointmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Parent appointment not found"));
+
+        if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
             throw new ConflictException("Cannot pay an invoice for a cancelled appointment");
         }
         if (payment.getStatus() == PaymentStatus.PAID) {
@@ -103,7 +117,7 @@ public class BillingService {
             payment.setFailureReason("Sandbox gateway declined the transaction (simulated failure)");
             Payment failed = paymentRepository.save(payment);
             auditService.record(caller.getUserId(), caller.getUsername(), "PAYMENT_FAILED",
-                    "PAYMENT", String.valueOf(failed.getId()), failed.getInvoiceNumber());
+                    "PAYMENT", failed.getId(), failed.getInvoiceNumber());
             return PaymentDto.from(failed);
         }
 
@@ -114,23 +128,22 @@ public class BillingService {
         payment.setFailureReason(null);
         payment.setPaidAt(Instant.now());
 
-        Appointment appointment = payment.getAppointment();
         appointment.setStatus(AppointmentStatus.CONFIRMED);
+        appointment.setUpdatedAt(Instant.now());
+        appointmentRepository.save(appointment);
         consultationService.createForConfirmedAppointment(appointment);
 
         Payment saved = paymentRepository.save(payment);
         auditService.record(caller.getUserId(), caller.getUsername(), "PAYMENT_PAID",
-                "PAYMENT", String.valueOf(saved.getId()),
+                "PAYMENT", saved.getId(),
                 saved.getInvoiceNumber() + " ref=" + saved.getTransactionRefId());
         return PaymentDto.from(saved);
     }
 
-    @Transactional
-    public PaymentDto refundPayment(Long paymentId, CustomUserDetails caller) {
+    public PaymentDto refundPayment(String paymentId, CustomUserDetails caller) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-        if (caller.getRole() != Role.ADMIN
-                && !payment.getPatient().getUser().getId().equals(caller.getUserId())) {
+        if (caller.getRole() != Role.ADMIN && !payment.getPatientUserId().equals(caller.getUserId())) {
             throw new ForbiddenException("Access denied to refund this payment");
         }
         if (payment.getStatus() != PaymentStatus.PAID) {
@@ -140,11 +153,10 @@ public class BillingService {
         payment.setRefundedAt(Instant.now());
         Payment saved = paymentRepository.save(payment);
         auditService.record(caller.getUserId(), caller.getUsername(), "PAYMENT_REFUNDED",
-                "PAYMENT", String.valueOf(saved.getId()), saved.getInvoiceNumber());
+                "PAYMENT", saved.getId(), saved.getInvoiceNumber());
         return PaymentDto.from(saved);
     }
 
-    @Transactional(readOnly = true)
     public List<PaymentDto> getMyPayments(CustomUserDetails caller) {
         List<Payment> payments = caller.getRole() == Role.ADMIN
                 ? paymentRepository.findAllByOrderByCreatedAtDesc()
@@ -152,19 +164,27 @@ public class BillingService {
         return payments.stream().map(PaymentDto::from).toList();
     }
 
-    @Transactional(readOnly = true)
-    public PaymentDto getPaymentAuthorized(Long paymentId, CustomUserDetails caller) {
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-        boolean isPatient = payment.getPatient().getUser().getId().equals(caller.getUserId());
-        boolean isDoctor = payment.getAppointment().getDoctor().getUser().getId().equals(caller.getUserId());
-        if (caller.getRole() != Role.ADMIN && !isPatient && !isDoctor) {
-            throw new ForbiddenException("You do not have permission to view this billing record");
-        }
+    public PaymentDto getPaymentAuthorized(String paymentId, CustomUserDetails caller) {
+        Payment payment = findAndVerifyAccess(paymentId, caller);
         return PaymentDto.from(payment);
     }
 
-    @Transactional
+    public byte[] generateReceiptPdf(String paymentId, CustomUserDetails caller) {
+        Payment payment = findAndVerifyAccess(paymentId, caller);
+        return pdfExportService.generateReceiptPdf(payment);
+    }
+
+    private Payment findAndVerifyAccess(String paymentId, CustomUserDetails caller) {
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+        boolean isPatient = payment.getPatientUserId().equals(caller.getUserId());
+        boolean isDoctor = payment.getDoctorUserId().equals(caller.getUserId());
+        if (caller.getRole() != Role.ADMIN && !isPatient && !isDoctor) {
+            throw new ForbiddenException("You do not have permission to view this billing record");
+        }
+        return payment;
+    }
+
     public FeePolicy getOrCreateDefaultPolicy() {
         return feePolicyRepository.findFirstByActiveTrueOrderByIdDesc()
                 .orElseGet(() -> {
@@ -179,7 +199,6 @@ public class BillingService {
                 });
     }
 
-    @Transactional
     public FeePolicyDto getActivePolicyDto() {
         return FeePolicyDto.from(getOrCreateDefaultPolicy());
     }

@@ -5,7 +5,7 @@ import java.util.Map;
 
 public record SignalMessage(
         String type,
-        Long senderUserId,
+        String senderUserId,
         String senderName,
         String senderRole,
         Map<String, Object> payload,

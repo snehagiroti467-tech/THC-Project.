@@ -1,68 +1,53 @@
 package com.thc.prescription;
 
-import com.thc.appointment.Appointment;
-import com.thc.consultation.Consultation;
-import com.thc.doctor.Doctor;
-import com.thc.patient.Patient;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-@Entity
-@Table(name = "prescriptions")
+@Document(collection = "prescriptions")
 public class Prescription {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @Column(name = "prescription_number", nullable = false, unique = true, length = 32)
+    @Indexed(unique = true)
     private String prescriptionNumber;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "consultation_id", nullable = false)
-    private Consultation consultation;
+    @Indexed
+    private String consultationId;
+    @Indexed
+    private String appointmentId;
+    private String appointmentCode;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "appointment_id", nullable = false)
-    private Appointment appointment;
+    private String doctorId;
+    @Indexed
+    private String doctorUserId;
+    private String doctorName;
+    private String doctorSpecialization;
+    private String medicalLicenseId;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "doctor_id", nullable = false)
-    private Doctor doctor;
+    private String patientId;
+    @Indexed
+    private String patientUserId;
+    private String patientName;
+    private String patientEmail;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "patient_id", nullable = false)
-    private Patient patient;
-
-    @Column(name = "diagnosis_notes", nullable = false, columnDefinition = "TEXT")
     private String diagnosisNotes;
-
-    @Column(columnDefinition = "TEXT")
     private String advice;
-
-    @Column(name = "valid_until")
     private LocalDate validUntil;
-
-    @Column(name = "issued_at", nullable = false, updatable = false)
-    private Instant issuedAt;
-
-    @OneToMany(mappedBy = "prescription", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private Instant issuedAt = Instant.now();
     private List<PrescriptionMedication> medications = new ArrayList<>();
 
-    @PrePersist
-    void onCreate() {
-        this.issuedAt = Instant.now();
-    }
-
     public void addMedication(PrescriptionMedication med) {
-        med.setPrescription(this);
         this.medications.add(med);
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
@@ -74,36 +59,100 @@ public class Prescription {
         this.prescriptionNumber = prescriptionNumber;
     }
 
-    public Consultation getConsultation() {
-        return consultation;
+    public String getConsultationId() {
+        return consultationId;
     }
 
-    public void setConsultation(Consultation consultation) {
-        this.consultation = consultation;
+    public void setConsultationId(String consultationId) {
+        this.consultationId = consultationId;
     }
 
-    public Appointment getAppointment() {
-        return appointment;
+    public String getAppointmentId() {
+        return appointmentId;
     }
 
-    public void setAppointment(Appointment appointment) {
-        this.appointment = appointment;
+    public void setAppointmentId(String appointmentId) {
+        this.appointmentId = appointmentId;
     }
 
-    public Doctor getDoctor() {
-        return doctor;
+    public String getAppointmentCode() {
+        return appointmentCode;
     }
 
-    public void setDoctor(Doctor doctor) {
-        this.doctor = doctor;
+    public void setAppointmentCode(String appointmentCode) {
+        this.appointmentCode = appointmentCode;
     }
 
-    public Patient getPatient() {
-        return patient;
+    public String getDoctorId() {
+        return doctorId;
     }
 
-    public void setPatient(Patient patient) {
-        this.patient = patient;
+    public void setDoctorId(String doctorId) {
+        this.doctorId = doctorId;
+    }
+
+    public String getDoctorUserId() {
+        return doctorUserId;
+    }
+
+    public void setDoctorUserId(String doctorUserId) {
+        this.doctorUserId = doctorUserId;
+    }
+
+    public String getDoctorName() {
+        return doctorName;
+    }
+
+    public void setDoctorName(String doctorName) {
+        this.doctorName = doctorName;
+    }
+
+    public String getDoctorSpecialization() {
+        return doctorSpecialization;
+    }
+
+    public void setDoctorSpecialization(String doctorSpecialization) {
+        this.doctorSpecialization = doctorSpecialization;
+    }
+
+    public String getMedicalLicenseId() {
+        return medicalLicenseId;
+    }
+
+    public void setMedicalLicenseId(String medicalLicenseId) {
+        this.medicalLicenseId = medicalLicenseId;
+    }
+
+    public String getPatientId() {
+        return patientId;
+    }
+
+    public void setPatientId(String patientId) {
+        this.patientId = patientId;
+    }
+
+    public String getPatientUserId() {
+        return patientUserId;
+    }
+
+    public void setPatientUserId(String patientUserId) {
+        this.patientUserId = patientUserId;
+    }
+
+    public String getPatientName() {
+        return patientName;
+    }
+
+    public void setPatientName(String patientName) {
+        this.patientName = patientName;
+    }
+
+    public String getPatientEmail() {
+        return patientEmail;
+    }
+
+    public void setPatientEmail(String patientEmail) {
+        this.patientEmail = patientEmail;
     }
 
     public String getDiagnosisNotes() {

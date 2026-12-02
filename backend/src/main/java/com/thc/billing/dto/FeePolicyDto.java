@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 public record FeePolicyDto(
-        Long id,
+        String id,
         String policyName,
         BigDecimal taxRatePercent,
         BigDecimal serviceChargeFlat,

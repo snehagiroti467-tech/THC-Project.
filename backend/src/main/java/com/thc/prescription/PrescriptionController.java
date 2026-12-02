@@ -42,13 +42,13 @@ public class PrescriptionController {
 
     @GetMapping("/{prescriptionId}")
     @Operation(summary = "Get structured prescription details (FR-4.2)")
-    public ResponseEntity<PrescriptionDto> getById(@PathVariable Long prescriptionId) {
+    public ResponseEntity<PrescriptionDto> getById(@PathVariable String prescriptionId) {
         return ResponseEntity.ok(prescriptionService.getByIdAuthorized(prescriptionId, SecurityUtils.currentUser()));
     }
 
     @GetMapping("/{prescriptionId}/pdf")
     @Operation(summary = "Download digital prescription summary as PDF (FR-4.2)")
-    public ResponseEntity<byte[]> downloadPdf(@PathVariable Long prescriptionId) {
+    public ResponseEntity<byte[]> downloadPdf(@PathVariable String prescriptionId) {
         PrescriptionDto dto = prescriptionService.getByIdAuthorized(prescriptionId, SecurityUtils.currentUser());
         byte[] pdf = prescriptionService.exportPdf(prescriptionId, SecurityUtils.currentUser());
         return ResponseEntity.ok()

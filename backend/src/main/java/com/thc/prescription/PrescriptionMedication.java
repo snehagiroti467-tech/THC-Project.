@@ -1,45 +1,12 @@
 package com.thc.prescription;
 
-import jakarta.persistence.*;
-
-@Entity
-@Table(name = "prescription_medications")
 public class PrescriptionMedication {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "prescription_id", nullable = false)
-    private Prescription prescription;
-
-    @Column(name = "drug_name", nullable = false, length = 150)
     private String drugName;
-
-    @Column(nullable = false, length = 80)
     private String dosage;
-
-    @Column(nullable = false, length = 80)
     private String frequency;
-
-    @Column(nullable = false, length = 80)
     private String duration;
-
-    @Column(length = 255)
     private String instructions;
-
-    public Long getId() {
-        return id;
-    }
-
-    public Prescription getPrescription() {
-        return prescription;
-    }
-
-    public void setPrescription(Prescription prescription) {
-        this.prescription = prescription;
-    }
 
     public String getDrugName() {
         return drugName;
